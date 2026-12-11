@@ -1654,7 +1654,8 @@ int TABFile::SetFeatureDefn(OGRFeatureDefn *poFeatureDefn,
         /*-------------------------------------------------------------
          * Make sure field name is valid... check for special chars, etc.
          *------------------------------------------------------------*/
-        char *pszCleanName = TABCleanFieldName(poFieldDefn->GetNameRef());
+        char *pszCleanName = TABCleanFieldName(poFieldDefn->GetNameRef(),
+                                               m_pszCharset);
         if (!EQUAL(pszCleanName, poFieldDefn->GetNameRef()))
             poFieldDefn->SetName(pszCleanName);
         CPLFree(pszCleanName);
@@ -1787,7 +1788,7 @@ int TABFile::AddFieldNative(const char *pszName, TABFieldType eMapInfoType,
      * Make sure field name is valid... check for special chars, etc.
      * (pszCleanName will have to be freed.)
      *----------------------------------------------------------------*/
-    pszCleanName = TABCleanFieldName(pszName);
+    pszCleanName = TABCleanFieldName(pszName, m_pszCharset);
 
     if( !bApproxOK &&
         ( m_poDefn->GetFieldIndex(pszCleanName) >= 0 ||
