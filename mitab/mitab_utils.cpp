@@ -120,6 +120,8 @@
 
 #if defined(_WIN32) && !defined(unix) && !defined(WIN32CE)
 #  include <mbctype.h>  /* Multibyte chars stuff */
+   /* GetACP() is present on Windows XP; used only to interpret Neutral. */
+   extern "C" __declspec(dllimport) unsigned int __stdcall GetACP(void);
 #endif
 
 
@@ -603,17 +605,73 @@ char *TABEscapeString(char *pszString)
 }
 
 /**********************************************************************
+ *                      TABIsCP1251CyrillicLetter()
+ *
+ * Windows-1251 letters that sit below byte 0xC0.  The historical check
+ * already accepts 0xC0-0xFF (CYRILLIC A-ya, and Latin-1 accented
+ * letters).  YO/yo (U+0401/U+0451) and the other Cyrillic letters in
+ * this code page are in 0xA1-0xBF.
+ **********************************************************************/
+static int TABIsCP1251CyrillicLetter(GByte ch)
+{
+    switch (ch)
+    {
+      case 0xA1: /* U+040E */
+      case 0xA2: /* U+045E */
+      case 0xA3: /* U+0408 */
+      case 0xA5: /* U+0490 */
+      case 0xA8: /* U+0401 YO */
+      case 0xAA: /* U+0404 */
+      case 0xAF: /* U+0407 */
+      case 0xB2: /* U+0406 */
+      case 0xB3: /* U+0456 */
+      case 0xB4: /* U+0491 */
+      case 0xB8: /* U+0451 yo */
+      case 0xBA: /* U+0454 */
+      case 0xBF: /* U+0457 */
+        return TRUE;
+      default:
+        return FALSE;
+    }
+}
+
+/**********************************************************************
+ *                      TABFieldNameUsesCP1251()
+ *
+ * WindowsCyrillic is MapInfo's name for Windows-1251.  Neutral means
+ * no conversion: on Windows the process ANSI code page decides which
+ * bytes are letters.  Every other charset keeps the historical rules.
+ **********************************************************************/
+static int TABFieldNameUsesCP1251(const char *pszCharset)
+{
+    if (pszCharset != NULL && pszCharset[0] != '\0' &&
+        !EQUAL(pszCharset, "Neutral"))
+        return EQUAL(pszCharset, "WindowsCyrillic");
+
+#if defined(_WIN32) && !defined(unix) && !defined(WIN32CE)
+    return GetACP() == 1251;
+#else
+    return FALSE;
+#endif
+}
+
+/**********************************************************************
  *                       TABCleanFieldName()
  *
  * Return a copy of pszSrcName that contains only valid characters for a
  * TAB field name.  All invalid characters are replaced by '_'.
  *
+ * pszCharset is the MapInfo charset of the table (for example
+ * "WindowsCyrillic"), or NULL.  Windows-1251 Cyrillic letters, including
+ * YO and yo (bytes 0xA8 and 0xB8), are accepted only for that encoding.
+ *
  * The returned string should be freed by the caller.
  **********************************************************************/
-char *TABCleanFieldName(const char *pszSrcName)
+char *TABCleanFieldName(const char *pszSrcName, const char *pszCharset)
 {
     char *pszNewName;
     int numInvalidChars = 0;
+    int bCP1251;
 
     pszNewName = CPLStrdup(pszSrcName);
 
@@ -633,6 +691,8 @@ char *TABCleanFieldName(const char *pszSrcName)
     if (_getmbcp() != 0)
         return pszNewName;
 #endif
+
+    bCP1251 = TABFieldNameUsesCP1251(pszCharset);
 
     /*-----------------------------------------------------------------
      * According to the MapInfo User's Guide (p. 240, v5.5)
@@ -662,7 +722,9 @@ char *TABCleanFieldName(const char *pszSrcName)
                      (i!=0 && pszSrcName[i]>='0' && pszSrcName[i]<='9') || 
                      (pszSrcName[i]>='a' && pszSrcName[i]<='z') || 
                      (pszSrcName[i]>='A' && pszSrcName[i]<='Z') ||
-                     (GByte)pszSrcName[i]>=192 ) )
+                     (GByte)pszSrcName[i]>=192 ||
+                     (bCP1251 &&
+                      TABIsCP1251CyrillicLetter((GByte)pszSrcName[i])) ) )
         {
             pszNewName[i] = '_';
             numInvalidChars++;
