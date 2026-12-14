@@ -241,6 +241,8 @@ type
   Tmitab_c_next_feature_id                = function(handle: mitab_handle; last_feature_id: longint): longint; {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
   Tmitab_c_open                           = function(filename: pchar): mitab_handle; {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
   Tmitab_c_read_feature                   = function(handle:  mitab_handle; feature_id: longint): mitab_feature; {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
+  Tmitab_c_read_feature_ref               = function(handle: mitab_handle; fid: longint): mitab_feature; {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
+  Tmitab_c_next_feature_ref               = function(handle: mitab_handle; var fid: longint): mitab_feature; {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
   Tmitab_c_set_arc                        = procedure(feature: mitab_feature; center_x, center_y, x_radius, y_radius, start_angle, end_angle: double); {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
   Tmitab_c_set_brush                      = procedure(feature: mitab_feature; fg_color, bg_color, pattern, transparent: longint); {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
   Tmitab_c_set_field                      = procedure(feature: mitab_feature; field_index: longint; value: pchar); {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
@@ -270,6 +272,9 @@ type
   Tmitab_c_get_file_version               = function(handle: mitab_handle): longint; {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
   Tmitab_c_get_table_class                = function(handle: mitab_handle): longint; {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
   Tmitab_c_bounds_set                     = function(handle: mitab_handle): longint; {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
+  Tmitab_c_get_bounds                     = function(handle: mitab_handle; var xmin, ymin, xmax, ymax: double): longint; {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
+  Tmitab_c_get_extent                     = function(handle: mitab_handle; var xmin, ymin, xmax, ymax: double): longint; {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
+  Tmitab_c_get_feature_extent             = function(feature: mitab_feature; var xmin, ymin, xmax, ymax: double): longint; {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
   Tmitab_c_set_charset                    = function(handle: mitab_handle; charset: pchar): longint; {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
   Tmitab_c_get_extended_mif_coordsys_vb   = function(dataset: mitab_handle; coordsys: pchar; l: longint): longint; {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
   Tmitab_c_set_symbol_angle               = procedure(feature: mitab_feature; symbol_angle: double); {$IFDEF LINUX} cdecl; {$ELSE} stdcall; {$ENDIF}
@@ -343,6 +348,8 @@ var
   mitab_c_next_feature_id: Tmitab_c_next_feature_id;
   mitab_c_open: Tmitab_c_open;
   mitab_c_read_feature: Tmitab_c_read_feature;
+  mitab_c_read_feature_ref: Tmitab_c_read_feature_ref;
+  mitab_c_next_feature_ref: Tmitab_c_next_feature_ref;
   mitab_c_set_arc: Tmitab_c_set_arc;
   mitab_c_set_brush: Tmitab_c_set_brush;
   mitab_c_set_field: Tmitab_c_set_field;
@@ -372,6 +379,9 @@ var
   mitab_c_get_file_version: Tmitab_c_get_file_version;
   mitab_c_get_table_class: Tmitab_c_get_table_class;
   mitab_c_bounds_set: Tmitab_c_bounds_set;
+  mitab_c_get_bounds: Tmitab_c_get_bounds;
+  mitab_c_get_extent: Tmitab_c_get_extent;
+  mitab_c_get_feature_extent: Tmitab_c_get_feature_extent;
   mitab_c_set_charset: Tmitab_c_set_charset;
   mitab_c_get_extended_mif_coordsys_vb: Tmitab_c_get_extended_mif_coordsys_vb;
   mitab_c_set_symbol_angle: Tmitab_c_set_symbol_angle;
@@ -494,6 +504,8 @@ begin
         @mitab_c_next_feature_id:=               GenericGetProcAddress('mitab_c_next_feature_id',8);
         @mitab_c_open:=                          GenericGetProcAddress('mitab_c_open',4);
         @mitab_c_read_feature:=                  GenericGetProcAddress('mitab_c_read_feature',8);
+        @mitab_c_read_feature_ref:=              GenericGetProcAddress('mitab_c_read_feature_ref',8);
+        @mitab_c_next_feature_ref:=              GenericGetProcAddress('mitab_c_next_feature_ref',8);
         @mitab_c_set_arc:=                       GenericGetProcAddress('mitab_c_set_arc',52);
         @mitab_c_set_brush:=                     GenericGetProcAddress('mitab_c_set_brush',20);
         @mitab_c_set_field:=                     GenericGetProcAddress('mitab_c_set_field',12);
@@ -523,6 +535,9 @@ begin
         @mitab_c_get_file_version:=              GenericGetProcAddress('mitab_c_get_file_version',4);
         @mitab_c_get_table_class:=               GenericGetProcAddress('mitab_c_get_table_class',4);
         @mitab_c_bounds_set:=                    GenericGetProcAddress('mitab_c_bounds_set',4);
+        @mitab_c_get_bounds:=                    GenericGetProcAddress('mitab_c_get_bounds',20);
+        @mitab_c_get_extent:=                    GenericGetProcAddress('mitab_c_get_extent',20);
+        @mitab_c_get_feature_extent:=            GenericGetProcAddress('mitab_c_get_feature_extent',20);
         @mitab_c_set_charset:=                   GenericGetProcAddress('mitab_c_set_charset',8);
         @mitab_c_get_extended_mif_coordsys_vb:=  GenericGetProcAddress('mitab_c_get_extended_mif_coordsys_vb',12);
         @mitab_c_set_symbol_angle:=              GenericGetProcAddress('mitab_c_set_symbol_angle',12);

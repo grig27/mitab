@@ -250,6 +250,16 @@ mitab_handle MITAB_DLL MITAB_STDCALL mitab_c_create( const char * filename,
                                        double north, double south,
                                        double east, double west );
 int MITAB_DLL MITAB_STDCALL mitab_c_bounds_set( mitab_handle handle ); // Returns 1 if bounds set, 0 otherwise.
+/* Return 0 on success, -1 on failure. Output doubles are left unchanged
+ * when the call fails, including a NULL handle or a NULL output pointer.
+ * Bounds: storage coordinate range. Extent: dataset envelope from a fast
+ * source only (TAB .MAP header, or a MIF file that has already been
+ * preparsed). A MIF opened for read and not yet preparsed returns -1
+ * and does not scan features. Feature extent: envelope of one nonempty
+ * geometry; NONE and empty geometry return -1. */
+int MITAB_DLL MITAB_STDCALL mitab_c_get_bounds(mitab_handle handle, double *xmin, double *ymin, double *xmax, double *ymax);
+int MITAB_DLL MITAB_STDCALL mitab_c_get_extent(mitab_handle handle, double *xmin, double *ymin, double *xmax, double *ymax);
+int MITAB_DLL MITAB_STDCALL mitab_c_get_feature_extent(mitab_feature feature, double *xmin, double *ymin, double *xmax, double *ymax);
 
 int MITAB_DLL MITAB_STDCALL mitab_c_set_quick_spatial_index_mode( mitab_handle handle );
 
@@ -267,6 +277,22 @@ mitab_c_next_feature_id( mitab_handle handle, int last_feature_id );
 
 mitab_feature MITAB_DLL MITAB_STDCALL
 mitab_c_read_feature( mitab_handle handle, int feature_id );
+
+/* Borrowed read-only feature. The dataset owns it. Do not modify it and
+ * do not pass it to mitab_c_destroy_feature(): the dataset deletes it.
+ * The pointer, and any string returned from it by mitab_c_get_field_as_string(),
+ * mitab_c_get_text() or mitab_c_get_font(), stays valid only until the next
+ * mitab_c_read_feature(), mitab_c_read_feature_ref(), mitab_c_next_feature_ref()
+ * or mitab_c_close() on the same dataset. A collection component obtained
+ * from this feature dies with it. NULL handle or a negative feature id
+ * returns NULL. Use mitab_c_read_feature() when the caller must own a copy. */
+mitab_feature MITAB_DLL MITAB_STDCALL mitab_c_read_feature_ref(mitab_handle handle, int fid);
+/* Set *fid = -1 before the first call. Advances *fid and returns the
+ * borrowed feature for that id. NULL means end of features or an error.
+ * *fid is set to -1 at end of features. NULL handle or a NULL fid pointer
+ * returns NULL and does not write through fid. Ownership and lifetime are
+ * the same as mitab_c_read_feature_ref(). */
+mitab_feature MITAB_DLL MITAB_STDCALL mitab_c_next_feature_ref(mitab_handle handle, int *fid);
 
 void MITAB_DLL MITAB_STDCALL mitab_c_destroy_feature( mitab_feature );
 

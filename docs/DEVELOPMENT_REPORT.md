@@ -63,9 +63,15 @@
 
 ## 5. Публичный C API
 
-Сравнение `mitab/mitab_capi.h` и `dumpbin /exports` после Rebuild.
+Сравнение `mitab/mitab_capi.h` и `dumpbin /exports` после Rebuild, записанное ниже, относится к снимку до расширения чтения: тогда в заголовке было 93 функции `mitab_c_*`.
 
-В заголовке 93 функции `mitab_c_*`. Размеры стека для `__stdcall` посчитаны по объявлениям: `double` по значению — 8 байт, указатели и `int` — 4 байта на Win32.
+С ветки `feature/extended-read-api` в заголовке 98 функций. Добавлены только `mitab_c_get_bounds`, `mitab_c_get_extent`, `mitab_c_get_feature_extent`, `mitab_c_read_feature_ref` и `mitab_c_next_feature_ref`. Сигнатуры, размеры стека и декорированные имена прежних 93 функций не менялись. Размеры стека для `__stdcall` по-прежнему считаются по объявлениям: `double` по значению — 8 байт, указатели и `int` — 4 байта на Win32. У трёх функций границ стек Win32 равен 20 байтам, у двух REF-функций — 8.
+
+`mitab_c_get_bounds` возвращает окно хранения координат. `mitab_c_get_extent` возвращает охват данных только из быстрого источника: заголовок `.MAP` для TAB и уже выполненный предварительный разбор для MIF. Для только что открытого MIF `mitab_c_get_extent` возвращает -1 и сам файл не просматривает. `mitab_c_get_feature_count` этот разбор запускает. При любой ошибке границ выходные `double` не записываются.
+
+`mitab_c_read_feature_ref` и `mitab_c_next_feature_ref` отдают единственный кэшированный объект датасета без клонирования. Им владеет датасет. Вызывающий его не изменяет и не передаёт в `mitab_c_destroy_feature`. Указатель, а также строки из `mitab_c_get_field_as_string`, `mitab_c_get_text` и `mitab_c_get_font`, действителен до следующего `mitab_c_read_feature`, `mitab_c_read_feature_ref`, `mitab_c_next_feature_ref` или `mitab_c_close` на том же handle. Компонент коллекции, полученный из заимствованного объекта, живёт не дольше этого объекта. Собственную копию по-прежнему даёт `mitab_c_read_feature`: её уничтожает вызывающий. Перед первым `mitab_c_next_feature_ref` нужно записать `*fid = -1`. `NULL` означает конец таблицы или ошибку; в конце `*fid` равен -1.
+
+Объявления этих пяти функций добавлены в `contrib/mitab.pas`, `contrib/mitab_cdecl.pas`, `contrib/mitab_dyn.pas` и `contrib/mitab.def`. Подробности для вызывающего кода — в `README.md`, раздел DLL and C API.
 
 | Платформа | Образ | Экспортов всего | `mitab_c_*` | Совпадение с заголовком |
 |---|---|---:|---:|---|

@@ -168,6 +168,8 @@ Declare Function mitab_c_getlasterrorno Lib "mitab.dll" Alias "_mitab_c_getlaste
 Declare Function mitab_c_next_feature_id Lib "mitab.dll" Alias "_mitab_c_next_feature_id@8" (ByVal handle  As Integer, ByVal last_feature_id  As Integer)  As Integer
 Declare Function mitab_c_open Lib "mitab.dll" Alias "_mitab_c_open@4" (ByVal filename As String)  As Integer
 Declare Function mitab_c_read_feature Lib "mitab.dll" Alias "_mitab_c_read_feature@8" (ByVal handle  As Integer, ByVal feature_id  As Integer)  As Integer
+Declare Function mitab_c_read_feature_ref Lib "mitab.dll" Alias "_mitab_c_read_feature_ref@8" (ByVal handle As Integer, ByVal fid As Integer) As Integer
+Declare Function mitab_c_next_feature_ref Lib "mitab.dll" Alias "_mitab_c_next_feature_ref@8" (ByVal handle As Integer, fid As Integer) As Integer
 Declare Sub mitab_c_set_arc Lib "mitab.dll" Alias "_mitab_c_set_arc@52" (ByVal feature  As Integer, ByVal center_x, ByVal center_y, ByVal x_radius, ByVal y_radius, ByVal start_angle, ByVal end_angle As Float)
 Declare Sub mitab_c_set_brush Lib "mitab.dll" Alias "_mitab_c_set_brush@20" (ByVal feature  As Integer, ByVal fg_color, ByVal bg_color, ByVal pattern, ByVal transparent  As Integer)
 Declare Sub mitab_c_set_field Lib "mitab.dll" Alias "_mitab_c_set_field@12" (ByVal feature  As Integer, ByVal field_index  As Integer, ByVal value As String)
@@ -188,6 +190,9 @@ Declare Function mitab_c_get_field_as_double Lib "mitab.dll" Alias "_mitab_c_get
 Declare Function mitab_c_get_file_version Lib "mitab.dll" Alias "_mitab_c_get_file_version@4" (ByVal handle As Integer) As Integer
 Declare Function mitab_c_get_table_class Lib "mitab.dll" Alias "_mitab_c_get_table_class@4" (ByVal handle As Integer) As Integer
 Declare Function mitab_c_bounds_set Lib "mitab.dll" Alias "_mitab_c_bounds_set@4" (ByVal handle As Integer) As Integer
+Declare Function mitab_c_get_bounds Lib "mitab.dll" Alias "_mitab_c_get_bounds@20" (ByVal handle As Integer, xmin As Float, ymin As Float, xmax As Float, ymax As Float) As Integer
+Declare Function mitab_c_get_extent Lib "mitab.dll" Alias "_mitab_c_get_extent@20" (ByVal handle As Integer, xmin As Float, ymin As Float, xmax As Float, ymax As Float) As Integer
+Declare Function mitab_c_get_feature_extent Lib "mitab.dll" Alias "_mitab_c_get_feature_extent@20" (ByVal feature As Integer, xmin As Float, ymin As Float, xmax As Float, ymax As Float) As Integer
 Declare Function mitab_c_set_quick_spatial_index_mode Lib "mitab.dll" Alias "_mitab_c_set_quick_spatial_index_mode@4" (ByVal handle As Integer) As Integer
 Declare Function mitab_c_set_charset Lib "mitab.dll" Alias "_mitab_c_set_charset@8" (ByVal handle As Integer, ByVal charset As String) As Integer
 Declare Sub mitab_c_set_symbol_angle Lib "mitab.dll" Alias "_mitab_c_set_symbol_angle@12" (ByVal feature As Integer, ByVal symbol_angle As Float)

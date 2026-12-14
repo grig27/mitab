@@ -750,6 +750,237 @@ mitab_c_read_feature( mitab_handle handle, int feature_id )
 }
 
 /************************************************************************/
+/*                         mitab_store_envelope()                       */
+/************************************************************************/
+
+/* Write a validated envelope. On failure the output pointers are not written. */
+
+static int
+mitab_store_envelope( double dfXMin, double dfYMin, double dfXMax, double dfYMax,
+                      double *xmin, double *ymin, double *xmax, double *ymax )
+
+{
+    if( xmin == NULL || ymin == NULL || xmax == NULL || ymax == NULL ||
+        !CPLIsFinite(dfXMin) || !CPLIsFinite(dfYMin) ||
+        !CPLIsFinite(dfXMax) || !CPLIsFinite(dfYMax) ||
+        dfXMin > dfXMax || dfYMin > dfYMax )
+        return -1;
+
+    *xmin = dfXMin;
+    *ymin = dfYMin;
+    *xmax = dfXMax;
+    *ymax = dfYMax;
+    return 0;
+}
+
+/************************************************************************/
+/*                         mitab_c_get_bounds()                         */
+/************************************************************************/
+
+/**
+ * Fetch the dataset storage coordinate range.
+ *
+ * This is the coordinate window used to store integer coordinates. For a
+ * TAB file it comes from the +/- 1e9 integer limits in the .MAP header.
+ * It is not the envelope of the features.
+ *
+ * Pass only a dataset opened with mitab_c_open() or created with
+ * mitab_c_create(). bForce is FALSE: a MIF file whose bounds are not
+ * already known returns -1 and is not scanned.
+ *
+ * @param handle the dataset handle.
+ * @param xmin receives the minimum X. Unchanged on failure.
+ * @param ymin receives the minimum Y. Unchanged on failure.
+ * @param xmax receives the maximum X. Unchanged on failure.
+ * @param ymax receives the maximum Y. Unchanged on failure.
+ * @return 0 on success, -1 on failure.
+ */
+
+int MITAB_STDCALL
+mitab_c_get_bounds( mitab_handle handle, double *xmin, double *ymin,
+                    double *xmax, double *ymax )
+
+{
+    double dfXMin, dfYMin, dfXMax, dfYMax;
+
+    if( handle == NULL || xmin == NULL || ymin == NULL ||
+        xmax == NULL || ymax == NULL )
+        return -1;
+
+    if( ((IMapInfoFile *)handle)->GetBounds(dfXMin, dfYMin, dfXMax, dfYMax,
+                                            FALSE) != 0 )
+        return -1;
+
+    return mitab_store_envelope( MIN(dfXMin, dfXMax), MIN(dfYMin, dfYMax),
+                                 MAX(dfXMin, dfXMax), MAX(dfYMin, dfYMax),
+                                 xmin, ymin, xmax, ymax );
+}
+
+/************************************************************************/
+/*                         mitab_c_get_extent()                         */
+/************************************************************************/
+
+/**
+ * Fetch the dataset data envelope without scanning features.
+ *
+ * The call succeeds only when TestCapability(OLCFastGetExtent) is true,
+ * then reads GetExtent() with bForce FALSE. A TAB file reads the data
+ * MBR stored in the .MAP header. A MIF file returns -1 until something
+ * else has preparsed it (for example mitab_c_get_feature_count()). This
+ * function never forces that scan.
+ *
+ * @param handle the dataset handle.
+ * @param xmin receives the minimum X. Unchanged on failure.
+ * @param ymin receives the minimum Y. Unchanged on failure.
+ * @param xmax receives the maximum X. Unchanged on failure.
+ * @param ymax receives the maximum Y. Unchanged on failure.
+ * @return 0 on success, -1 on failure.
+ */
+
+int MITAB_STDCALL
+mitab_c_get_extent( mitab_handle handle, double *xmin, double *ymin,
+                    double *xmax, double *ymax )
+
+{
+    IMapInfoFile *poFile;
+    OGREnvelope sEnvelope;
+
+    if( handle == NULL || xmin == NULL || ymin == NULL ||
+        xmax == NULL || ymax == NULL )
+        return -1;
+
+    poFile = (IMapInfoFile *)handle;
+    if( !poFile->TestCapability(OLCFastGetExtent) )
+        return -1;
+    if( poFile->GetExtent(&sEnvelope, FALSE) != OGRERR_NONE )
+        return -1;
+
+    return mitab_store_envelope( sEnvelope.MinX, sEnvelope.MinY,
+                                 sEnvelope.MaxX, sEnvelope.MaxY,
+                                 xmin, ymin, xmax, ymax );
+}
+
+/************************************************************************/
+/*                     mitab_c_get_feature_extent()                     */
+/************************************************************************/
+
+/**
+ * Fetch the envelope of one feature's geometry.
+ *
+ * The envelope comes from the geometry itself. NONE geometry, a NULL
+ * geometry and an empty geometry return -1. The feature may be a
+ * caller-owned object or a borrowed reference from
+ * mitab_c_read_feature_ref(). This call does not replace the dataset's
+ * current feature and does not free the feature.
+ *
+ * @param feature the feature to measure.
+ * @param xmin receives the minimum X. Unchanged on failure.
+ * @param ymin receives the minimum Y. Unchanged on failure.
+ * @param xmax receives the maximum X. Unchanged on failure.
+ * @param ymax receives the maximum Y. Unchanged on failure.
+ * @return 0 on success, -1 on failure.
+ */
+
+int MITAB_STDCALL
+mitab_c_get_feature_extent( mitab_feature feature, double *xmin, double *ymin,
+                            double *xmax, double *ymax )
+
+{
+    OGRGeometry *poGeom;
+    OGREnvelope sEnvelope;
+
+    if( feature == NULL || xmin == NULL || ymin == NULL ||
+        xmax == NULL || ymax == NULL )
+        return -1;
+
+    poGeom = ((TABFeature *)feature)->GetGeometryRef();
+    if( poGeom == NULL || poGeom->IsEmpty() )
+        return -1;
+
+    poGeom->getEnvelope( &sEnvelope );
+    return mitab_store_envelope( sEnvelope.MinX, sEnvelope.MinY,
+                                 sEnvelope.MaxX, sEnvelope.MaxY,
+                                 xmin, ymin, xmax, ymax );
+}
+
+/************************************************************************/
+/*                      mitab_c_read_feature_ref()                      */
+/************************************************************************/
+
+/**
+ * Read a feature without cloning it.
+ *
+ * The returned pointer is the dataset's single cached feature
+ * (IMapInfoFile::GetFeatureRef()). The dataset owns it. The caller must
+ * not modify it and must not pass it to mitab_c_destroy_feature(): that
+ * frees an object the dataset will free again.
+ *
+ * The pointer remains valid only until the next call that reads another
+ * feature from the same dataset (mitab_c_read_feature(),
+ * mitab_c_read_feature_ref(), mitab_c_next_feature_ref()) or until
+ * mitab_c_close(). Strings returned by mitab_c_get_field_as_string(),
+ * mitab_c_get_text() and mitab_c_get_font() point into this feature and
+ * expire with it. A collection part obtained with
+ * mitab_c_get_collection_*_ref() is owned by the collection and expires
+ * with it.
+ *
+ * mitab_c_read_feature() still returns an independent clone that the
+ * caller must destroy. Calling it also invalidates any borrowed pointer
+ * previously returned for this dataset.
+ *
+ * @param handle the dataset opened with mitab_c_open().
+ * @param fid feature id from mitab_c_next_feature_id(). Ids start at 1.
+ * @return the borrowed feature, or NULL when the handle is NULL, fid is
+ *         negative, or the feature cannot be read.
+ */
+
+mitab_feature MITAB_STDCALL
+mitab_c_read_feature_ref( mitab_handle handle, int fid )
+
+{
+    if( handle == NULL || fid < 0 )
+        return NULL;
+
+    return (mitab_feature)((IMapInfoFile *)handle)->GetFeatureRef( fid );
+}
+
+/************************************************************************/
+/*                      mitab_c_next_feature_ref()                      */
+/************************************************************************/
+
+/**
+ * Advance to the next feature and return it without cloning.
+ *
+ * Set *fid to -1 before the first call. Each successful call stores the
+ * next feature id in *fid and returns that feature as a borrowed
+ * reference. Ownership and lifetime are the same as
+ * mitab_c_read_feature_ref(): one live reference per dataset, never
+ * destroyed by the caller.
+ *
+ * A NULL return means there is no further feature or the read failed.
+ * When the iterator is exhausted, *fid is set to -1. A NULL handle or a
+ * NULL fid pointer returns NULL and does not write through fid.
+ *
+ * @param handle the dataset opened with mitab_c_open().
+ * @param fid in/out feature id. Must not be NULL.
+ * @return the borrowed feature, or NULL at end of features or on error.
+ */
+
+mitab_feature MITAB_STDCALL
+mitab_c_next_feature_ref( mitab_handle handle, int *fid )
+
+{
+    if( handle == NULL || fid == NULL )
+        return NULL;
+
+    *fid = mitab_c_next_feature_id( handle, *fid );
+    if( *fid < 0 )
+        return NULL;
+
+    return mitab_c_read_feature_ref( handle, *fid );
+}
+
+/************************************************************************/
 /*                       mitab_c_write_feature()                        */
 /************************************************************************/
 

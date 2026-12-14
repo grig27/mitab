@@ -36,11 +36,35 @@ Outputs:
 
 ## DLL and C API
 
-`mitab/mitab_capi.h` is the public C API: 93 `mitab_c_*` functions. On Win32 they are `__stdcall`, and the export names are decorated as `_mitab_c_<name>@<bytes>`. On x64 the same declarations are used; MSVC does not decorate `__stdcall` names, so the exports are plain `mitab_c_<name>`.
+`mitab/mitab_capi.h` is the public C API: 98 `mitab_c_*` functions. On Win32 they are `__stdcall`, and the export names are decorated as `_mitab_c_<name>@<bytes>`. On x64 the same declarations are used; MSVC does not decorate `__stdcall` names, so the exports are plain `mitab_c_<name>`.
 
-Do not change those signatures, the decorated stack sizes, or the set of `mitab_c_*` exports. External programs bind to this C API. `CPL_DLL` in `cpl/cpl_port.h` defaults to `dllexport`, so `mitab.dll` also exports CPL and OGR symbols. Those extra exports are part of the current binary and are not an invitation to treat the C++ classes as a stable ABI.
+The original 93 signatures, their decorated stack sizes, and their export names stay as they were. External programs bind to this C API. `CPL_DLL` in `cpl/cpl_port.h` defaults to `dllexport`, so `mitab.dll` also exports CPL and OGR symbols. Those extra exports are part of the current binary and are not an invitation to treat the C++ classes as a stable ABI.
 
-Language bindings in `contrib/` (`mitab.pas`, `mitab_cdecl.pas`, `mitab_dyn.pas`, `mitab.vb`, `mitab.def`, `contrib/dotnet/MiApi.cs`) follow the C API. Coverage is not identical in every file: `contrib/mitab_dyn.pas` loads only part of the function set.
+Five read functions were added. Each returns 0 on success and -1 on failure for the envelope calls. A failure leaves the caller's output doubles unchanged. NULL handles and NULL output pointers are rejected.
+
+| Function | Win32 export | Meaning |
+|---|---|---|
+| `mitab_c_get_bounds` | `_mitab_c_get_bounds@20` | Storage coordinate range. For TAB this is the +/- 1e9 window from the `.MAP` header, not the feature envelope. MIF returns -1 when bounds are not already known and is not scanned. |
+| `mitab_c_get_extent` | `_mitab_c_get_extent@20` | Data envelope from a fast source only. TAB reads the object MBR in the `.MAP` header. MIF returns -1 until the file has already been preparsed (for example by `mitab_c_get_feature_count`) and does not scan features itself. |
+| `mitab_c_get_feature_extent` | `_mitab_c_get_feature_extent@20` | Envelope of one nonempty geometry. `NONE` and empty geometry return -1. The call does not free the feature and does not move the dataset cache. |
+| `mitab_c_read_feature_ref` | `_mitab_c_read_feature_ref@8` | Borrowed feature for one id. No clone. |
+| `mitab_c_next_feature_ref` | `_mitab_c_next_feature_ref@8` | Next id plus the borrowed feature. Set `*fid = -1` before the first call. NULL means end of features or an error; at end of features `*fid` is -1. |
+
+### Borrowed feature lifetime
+
+`mitab_c_read_feature_ref` and `mitab_c_next_feature_ref` return the dataset's single cached feature (`GetFeatureRef`). The dataset owns that object.
+
+- Do not modify the borrowed feature.
+- Do not pass it to `mitab_c_destroy_feature`. The dataset deletes it, and destroying it here is a double free.
+- The pointer stays valid only until the next `mitab_c_read_feature`, `mitab_c_read_feature_ref`, `mitab_c_next_feature_ref`, or `mitab_c_close` on the same dataset. A later read replaces the cache even when the feature id is the same.
+- `mitab_c_get_field_as_string`, `mitab_c_get_text`, and `mitab_c_get_font` return pointers into that feature. Copy the bytes before the next read.
+- `mitab_c_get_collection_region_ref`, `mitab_c_get_collection_polyline_ref`, and `mitab_c_get_collection_multipoint_ref` return parts owned by the collection. Do not destroy those parts. If the collection itself is borrowed, the parts expire with it.
+- `mitab_c_read_feature` still returns an independent clone. The caller owns that clone and destroys it with `mitab_c_destroy_feature`. Calling it also invalidates any borrowed pointer previously returned for that dataset.
+- A NULL handle, a negative feature id, or a NULL `fid` pointer returns NULL. A NULL `fid` pointer is not written.
+
+One dataset has one live borrowed feature. Hold two features at once by cloning with `mitab_c_read_feature`.
+
+Language bindings in `contrib/mitab.pas`, `contrib/mitab_cdecl.pas`, `contrib/mitab_dyn.pas`, and `contrib/mitab.def` declare these five functions. `contrib/mitab.vb` and `contrib/dotnet/MiApi.cs` are not updated by this addition.
 
 ## Console utilities
 
